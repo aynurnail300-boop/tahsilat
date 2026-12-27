@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tahsilat Takip</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:#f2f3f7;color:#1e1e2d;padding-bottom:40px}
+.wrap{max-width:480px;margin:0 auto;padding:16px}
+header{background:linear-gradient(135deg,#6c5ce7,#8e7cf3);color:#fff;padding:28px 20px 44px}
+h1{font-size:22px}
+header p{opacity:.85;font-size:13px;margin-top:4px}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:-32px 0 16px}
+.card{background:#fff;border-radius:14px;padding:12px 6px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.card .label{font-size:11px;color:#888}
+.card .value{font-size:14px;font-weight:700;margin-top:4px}
+.card.paid .value{color:#00a884}
+.card.pending .value{color:#e17055}
+form{background:#fff;border-radius:16px;padding:16px;box-shadow:0 4px 14px rgba(0,0,0,.06);margin-bottom:16px}
+h2{font-size:15px;margin-bottom:10px;color:#444}
+input,select{width:100%;padding:12px;border:1px solid #e0e0e8;border-radius:10px;font-size:15px;margin-bottom:10px;background:#f8f8fb;-webkit-appearance:none}
+input:focus,select:focus{outline:none;border-color:#6c5ce7}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+button{width:100%;padding:13px;border:none;border-radius:10px;background:#6c5ce7;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+button:active{opacity:.8}
+#search{margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tab{padding:8px 12px;border-radius:20px;font-size:13px;background:#fff;border:1px solid #e0e0e8;color:#666;cursor:pointer;width:auto}
+.tab.active{background:#6c5ce7;border-color:#6c5ce7;color:#fff}
+.record{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.05);display:flex;align-items:center;gap:10px}
+.info{flex:1;min-width:0}
+.name{font-weight:600;font-size:15px}
+.meta{font-size:12px;color:#888;margin-top:2px}
+.amount{font-weight:700;font-size:15px;white-space:nowrap}
+.amount.paid{color:#00a884}
+.amount.pending{color:#e17055}
+.actions{display:flex;flex-direction:column;gap:6px}
+.icon-btn{width:36px;height:30px;border-radius:8px;border:none;font-size:14px;background:#f0f0f5;cursor:pointer}
+.icon-btn.done{background:#e6f7f1;color:#00a884}
+.icon-btn.del{background:#fdecec;color:#d63031}
+.empty{text-align:center;color:#999;padding:40px 0;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>💰 Tahsilat Takip</h1>
+  <p>Ödeme kayıtları</p>
+</header>
+<div class="wrap">
+
+<div class="summary">
+  <div class="card paid"><div class="label">Tahsil Edilen</div><div class="value" id="sumPaid">—</div></div>
+  <div class="card pending"><div class="label">Bekleyen</div><div class="value" id="sumPending">—</div></div>
+  <div class="card"><div class="label">Bu Ay</div><div class="value" id="sumMonth">—</div></div>
+</div>
+
+<form id="form">
+  <h2>Yeni Kayıt</h2>
+  <input type="text" id="name" placeholder="Müşteri adı" required>
+  <input type="text" id="service" placeholder="Hizmet (örn. Saç boyama)">
+  <div class="row">
+    <input type="number" id="amount" placeholder="Tutar (₺)" step="0.01" min="0" required>
+    <input type="date" id="date" required>
+  </div>
+  <select id="status">
+    <option value="paid">Ödendi</option>
+    <option value="pending">Bekliyor</option>
+  </select>
+  <button type="submit">Kaydet</button>
+</form>
+
+<input type="search" id="search" placeholder="🔍 Müşteri ara">
+<div class="tabs">
+  <button class="tab active" data-f="all">Tümü</button>
+  <button class="tab" data-f="paid">Ödenen</button>
+  <button class="tab" data-f="pending">Bekleyen</button>
+</div>
+
+<div id="list"></div>
+</div>
+
+<script>
+let records = JSON.parse(localStorage.getItem('tahsilat')||'[]');
+let filter = 'all';
+const $ = id => document.getElementById(id);
+const money = n => n.toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
+const save = () => localStorage.setItem('tahsilat', JSON.stringify(records));
+const esc = s => s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toISOString().slice(0,10);
+
+$('date').value = today();
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  records.unshift({
+    id: Date.now(),
+    name: $('name').value.trim(),
+    service: $('service').value.trim(),
+    amount: parseFloat($('amount').value),
+    date: $('date').value,
+    status: $('status').value
+  });
+  save(); $('form').reset(); $('date').value = today(); render();
+});
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active'); filter = t.dataset.f; render();
+}));
+$('search').addEventListener('input', render);
+
+function toggle(id){
+  const r = records.find(x => x.id === id);
+  r.status = r.status === 'paid' ? 'pending' : 'paid';
+  save(); render();
+}
+function del(id){
+  if (confirm('Bu kayıt silinsin mi?')) {
+    records = records.filter(x => x.id !== id);
+    save(); render();
+  }
+}
+
+function render(){
+  const q = $('search').value.toLowerCase();
+  const list = records
+    .filter(r => filter === 'all' || r.status === filter)
+    .filter(r => r.name.toLowerCase().includes(q) || r.service.toLowerCase().includes(q))
+    .sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+  const paid = records.filter(r=>r.status==='paid').reduce((s,r)=>s+r.amount,0);
+  const pending = records.filter(r=>r.status==='pending').reduce((s,r)=>s+r.amount,0);
+  const month = records.filter(r=>r.status==='paid' && r.date.slice(0,7)===today().slice(0,7)).reduce((s,r)=>s+r.amount,0);
+  $('sumPaid').textContent = money(paid);
+  $('sumPending').textContent = money(pending);
+  $('sumMonth').textContent = money(month);
+
+  $('list').innerHTML = list.length ? list.map(r => `
+    <div class="record">
+      <div class="info">
+        <div class="name">${esc(r.name)}</div>
+        <div class="meta">${esc(r.service||'—')} · ${new Date(r.date+'T00:00').toLocaleDateString('tr-TR')}</div>
+      </div>
+      <div class="amount ${r.status}">${money(r.amount)}</div>
+      <div class="actions">
+        <button class="icon-btn ${r.status==='paid'?'done':''}" onclick="toggle(${r.id})">${r.status==='paid'?'✓':'⏳'}</button>
+        <button class="icon-btn del" onclick="del(${r.id})">🗑</button>
+      </div>
+    </div>`).join('')
+  : '<div class="empty">Kayıt yok. Yukarıdan yeni tahsilat ekleyin.</div>';
+}
+render();
+</script>
+</body>
+</html>
